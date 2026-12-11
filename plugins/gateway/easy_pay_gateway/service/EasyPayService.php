@@ -73,12 +73,10 @@ class EasyPayService
                 $locked[] = $lockName;
             }
 
-            $this->assertCoreOrderLink($notification['out_trade_no'], (int) $intent['order_id']);
             $existing = $this->findTransaction($notification['trade_no']);
-            if ($existing) {
+            if ($existing && (string) $existing['gateway'] === self::GATEWAY_NAME) {
                 $matches = (int) $existing['order_id'] === (int) $intent['order_id']
-                    && Money::equals((string) $existing['amount'], $notification['money'])
-                    && (string) $existing['gateway'] === self::GATEWAY_NAME;
+                    && Money::equals((string) $existing['amount'], $notification['money']);
                 if ($matches) {
                     $this->markPaid((int) $intent['id'], $notification);
                     return true;
@@ -86,11 +84,7 @@ class EasyPayService
                 $this->audit('duplicate_trade_mismatch', $notification['out_trade_no']);
                 return false;
             }
-            if (!$this->isOrderUnpaid((int) $intent['order_id'])) {
-                $this->audit('order_already_paid_by_other_trade', $notification['out_trade_no']);
-                return false;
-            }
-
+            $this->assertCoreOrderLink($notification['out_trade_no'], (int) $intent['order_id']);
             $receivedAt = time();
             $ok = $this->invokeCorePayment([
                 'tmp_order_id' => $notification['out_trade_no'],
@@ -306,13 +300,8 @@ class EasyPayService
     {
         return Db::name('transaction')
             ->where('transaction_number', $tradeNo)
+            ->where('gateway', self::GATEWAY_NAME)
             ->find();
-    }
-
-    protected function isOrderUnpaid($orderId)
-    {
-        $order = Db::name('order')->where('id', (int) $orderId)->find();
-        return $order && (string) $order['status'] === 'Unpaid' && (int) ($order['is_recycle'] ?? 0) === 0;
     }
 
     protected function invokeCorePayment(array $data)

@@ -128,13 +128,14 @@ foreach (['0', '-1.00', '1.001', '1e2', '', '12345678901234567.00'] as $invalid)
 
 $entry = file_get_contents(PLUGIN_DIR . '/EasyPayGateway.php');
 $service = file_get_contents(PLUGIN_DIR . '/service/EasyPayService.php');
-assertTrue(strpos($entry, "'version'     => '1.0.1'") !== false, '入口版本错误');
+assertTrue(strpos($entry, "'version'     => '1.0.2'") !== false, '入口版本错误');
 assertTrue(strpos($entry, 'public function upgrade()') !== false, '缺少幂等 upgrade');
 assertTrue(strpos($entry, "preg_match('/^[A-Za-z0-9_]*$/', \$prefix)") !== false, '数据库表前缀未限制为安全字符');
 assertTrue(strpos($service, "TRADE_SUCCESS") !== false, '缺少最终成功状态校验');
 assertTrue(strpos($service, 'expected_amount') !== false, '缺少本地金额快照校验');
 assertTrue(strpos($service, 'GET_LOCK') !== false, '缺少并发回调锁');
 assertTrue(strpos($service, 'order_pay_handle') !== false, '缺少 V10 核心入账调用');
+assertTrue(strpos($service, "->where('gateway', self::GATEWAY_NAME)") !== false, '交易号查询必须限定本网关');
 assertTrue(strpos($service, 'HandleRefund') === false, 'v1 不得暴露不具备幂等键的自动退款');
 
 $pluginConfig = require PLUGIN_DIR . '/config.php';
@@ -296,10 +297,27 @@ $duplicate->transaction = [
 assertTrue($duplicate->handleNotification($notify), '重复回调应幂等成功');
 assertTrue(count($duplicate->coreCalls) === 0, '重复回调不得再次调用核心入账');
 
+$cleaned = new class($testConfig) extends TestEasyPayService {
+    protected function assertCoreOrderLink($outTradeNo, $orderId)
+    {
+        throw new RuntimeException('临时订单已清理');
+    }
+};
+$cleaned->transaction = $duplicate->transaction;
+assertTrue($cleaned->handleNotification($notify), '已入账回调在临时订单清理后仍须幂等成功');
+assertTrue(count($cleaned->coreCalls) === 0, '已入账回调不得再次入账');
+
+$otherGateway = new TestEasyPayService($testConfig);
+$otherGateway->transaction = [
+    'order_id' => 99, 'amount' => '1.00', 'gateway' => 'OtherGateway',
+];
+assertTrue($otherGateway->handleNotification($notify), '其他网关的相同流水号不得拦截本次付款');
+assertTrue(count($otherGateway->coreCalls) === 1, '跨网关同号付款应交核心入账');
+
 $alreadyPaid = new TestEasyPayService($testConfig);
 $alreadyPaid->orderUnpaid = false;
-assertTrue(!$alreadyPaid->handleNotification($notify), '其他流水已支付的订单必须拒绝');
-assertTrue(count($alreadyPaid->coreCalls) === 0, '已被其他流水支付的订单不得调用核心入账');
+assertTrue($alreadyPaid->handleNotification($notify), '已付订单的另一笔真实付款应交核心处理超付');
+assertTrue(count($alreadyPaid->coreCalls) === 1, '第二笔真实付款必须进入核心入账');
 
 $tampered = $notify;
 $tampered['money'] = '1.01';
