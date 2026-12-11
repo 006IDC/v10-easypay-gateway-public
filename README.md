@@ -1,10 +1,15 @@
 # V10 易支付 V1 网关插件（开源版）
 
+**发行版本：** [v1.0.2](https://github.com/006IDC/v10-easypay-gateway-public/releases/tag/v1.0.2)。[安装与升级](docs/INSTALLATION.md) · [兼容范围](docs/COMPATIBILITY.md) · [发行验证](docs/RELEASE-1.0.2.md)。
+
+仅支持声明已验的指定10.7.5与PC场景；原生mobile、10.4.6及真实渠道未外推。同公开旧版走原生本地升级，不用卸载重装代替。
+
+
 适用于 ZJMF-CBAP V10 的易支付 V1 聚合支付网关，支持自行配置 HTTPS 收银台地址。
 
 [使用文档](docs/repository-guide.md) · [部署说明](docs/DEPLOYMENT.md) · [版本下载](https://github.com/006IDC/v10-easypay-gateway-public/releases) · [更新记录](CHANGELOG.md)
 
-**当前发行：** [v1.0.1](https://github.com/006IDC/v10-easypay-gateway-public/releases/tag/v1.0.1)
+
 
 ## 主要功能
 
@@ -14,16 +19,16 @@
 
 ## 安装与升级
 
-目标基线：V10 10.4.6；PHP 7.3 语法兼容，数据库使用 MySQL InnoDB。
+已验环境：指定V10 10.7.5、PHP7.4.34、MySQL5.7.44，其他版本未外推。
 
-1. 从 [Releases](https://github.com/006IDC/v10-easypay-gateway-public/releases) 下载 `easy_pay_gateway_1.0.1.zip`，按[部署说明](docs/DEPLOYMENT.md)解压至 V10 `public/plugins/`。
+1. 从 [Releases](https://github.com/006IDC/v10-easypay-gateway-public/releases) 下载 `easy_pay_gateway_1.0.2.zip`，按[部署说明](docs/DEPLOYMENT.md)解压至 V10 `public/plugins/`。
 2. 在后台安装、配置并启用。插件身份保持 `gateway / EasyPayGateway / easy_pay_gateway`；配置与升级要求见[使用文档](docs/repository-guide.md)。
 
 > GitHub 自动源码 ZIP 不是安装包；示例域名不能用于真实收款。
 
 ## 版本与兼容性
 
-- 按 V10 10.4.6 本地源码合同开发，目标实例仍需独立验证。
+- 仅覆盖指定V10 10.7.5与所列PC场景，其他实例按兼容范围核对。
 - 仅支持 CNY，不声明自动退款能力；V1 的 MD5 拼接密钥属于历史兼容算法。
 - 2026-10-22 维护了 GitHub Actions 依赖，仅更新工作流与说明，保留当前公开发行版本。完整变化见[更新记录](CHANGELOG.md)。
 
