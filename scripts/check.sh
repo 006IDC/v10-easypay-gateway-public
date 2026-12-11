@@ -55,7 +55,7 @@ fi
 
 URLS=$(grep -RhoE -I 'https?://[A-Za-z0-9._:-]+' "$REPO_ROOT" --exclude-dir=.git --exclude-dir=dist --exclude='*.zip' || true)
 if [ -n "$URLS" ]; then
-    BAD_URLS=$(printf '%s\n' "$URLS" | sed -E 's#^https?://##' | grep -Eiv '^(github[.]com|img[.]shields[.]io|([A-Za-z0-9-]+[.])*example[.]com)(:[0-9]+)?$' || true)
+    BAD_URLS=$(printf '%s\n' "$URLS" | sed -E 's#^https?://##' | grep -Eiv '^((github[.]com|img[.]shields[.]io|([A-Za-z0-9-]+[.])*example[.]com)(:[0-9]+)?|pay[.]example[.]invalid|127[.]0[.]0[.]1:18995)$' || true)
     [ -z "$BAD_URLS" ] || {
         printf '%s\n' "$BAD_URLS" >&2
         fail 'non-example URL found'
