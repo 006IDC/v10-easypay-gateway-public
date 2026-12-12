@@ -41,7 +41,7 @@ jobs:
       - name: Build and validate the tagged installer
         run: |
           sh scripts/build-release.sh
-          python3 .github/check_package.py
+          python3 scripts/check_package.py
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
@@ -78,11 +78,15 @@ jobs:
             if jq -e '.isDraft == false' "$RUNNER_TEMP/release.json"; then
               test "$(jq -r .isPrerelease "$RUNNER_TEMP/release.json")" = "$preview"
               gh release download "$tag" --pattern "$installer" --output "$RUNNER_TEMP/published.zip"
-              python3 .github/check_package.py "$RUNNER_TEMP/published.zip"
+              python3 scripts/check_package.py "$RUNNER_TEMP/published.zip"
               exit 0
             fi
           else
             gh release create "$tag" --verify-tag --draft --prerelease="$preview" --notes-file "docs/RELEASE-${tag#v}.md"
           fi
           gh release upload "$tag" dist/* docs/INSTALLATION.md docs/COMPATIBILITY.md --clobber
+          # Check the complete draft before GitHub locks its attachments.
+          for file in dist/* docs/INSTALLATION.md docs/COMPATIBILITY.md; do basename "$file"; done | sort > "$RUNNER_TEMP/expected-files"
+          gh release view "$tag" --json assets --jq '.assets[].name' | sort > "$RUNNER_TEMP/draft-files"
+          diff -u "$RUNNER_TEMP/expected-files" "$RUNNER_TEMP/draft-files"
           gh release edit "$tag" --draft=false --prerelease="$preview"

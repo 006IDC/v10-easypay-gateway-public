@@ -56,4 +56,4 @@ jobs:
           sh scripts/build-release.sh
           cmp "$RUNNER_TEMP/first.zip" dist/*.zip
       - name: Verify V10 release metadata and archive
-        run: python3 .github/check_package.py
+        run: python3 scripts/check_package.py
