@@ -128,7 +128,8 @@ foreach (['0', '-1.00', '1.001', '1e2', '', '12345678901234567.00'] as $invalid)
 
 $entry = file_get_contents(PLUGIN_DIR . '/EasyPayGateway.php');
 $service = file_get_contents(PLUGIN_DIR . '/service/EasyPayService.php');
-assertTrue(strpos($entry, "'version'     => '1.0.3'") !== false, '入口版本错误');
+$releaseVersion = substr(json_decode(file_get_contents(__DIR__ . '/../docs/RELEASE-ASSETS.json'), true)['version'], 1);
+assertTrue(strpos($entry, "'version'     => '{$releaseVersion}'") !== false, '入口版本错误');
 assertTrue(strpos($entry, 'public function upgrade()') !== false, '缺少幂等 upgrade');
 assertTrue(strpos($entry, "preg_match('/^[A-Za-z0-9_]*$/', \$prefix)") !== false, '数据库表前缀未限制为安全字符');
 assertTrue(strpos($service, "TRADE_SUCCESS") !== false, '缺少最终成功状态校验');

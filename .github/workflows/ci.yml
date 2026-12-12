@@ -2,6 +2,8 @@ name: CI
 
 on:
   push:
+    branches: [main]
+  workflow_call:
   pull_request:
 
 permissions:
@@ -18,10 +20,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['7.3', '8.2', '8.4']
+        php: ['7.3', '7.4', '8.2', '8.3', '8.4']
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -36,12 +40,20 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
-          php-version: '8.2'
+          php-version: '8.3'
           coverage: none
       - name: Build release archives
         run: sh scripts/build-release.sh
       - name: Verify SHA-256
-        run: cd dist && sha256sum -c SHA256SUMS
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          cp dist/*.zip "$RUNNER_TEMP/first.zip"
+          sh scripts/build-release.sh
+          cmp "$RUNNER_TEMP/first.zip" dist/*.zip
+      - name: Verify V10 release metadata and archive
+        run: python3 .github/check_package.py

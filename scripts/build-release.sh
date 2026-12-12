@@ -36,7 +36,7 @@ command -v unzip >/dev/null 2>&1 || fail 'unzip is required'
 sh "$REPO_ROOT/scripts/check.sh"
 
 VERSION=$(sed -n "s/.*'version'[[:space:]]*=>[[:space:]]*'\([^']*\)'.*/\1/p" "$PLUGIN_ROOT/EasyPayGateway.php" | head -n 1)
-printf '%s' "$VERSION" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+$' || fail 'invalid plugin version'
+printf '%s' "$VERSION" | grep -Eq '^[0-9]+[.][0-9]+[.][0-9]+(-rc[.][0-9]+)?$' || fail 'invalid plugin version'
 
 INSTALL_NAME="easy_pay_gateway_${VERSION}.zip"
 
@@ -68,12 +68,12 @@ diff -u "$INSTALL_MANIFEST" "$BUILD_TMP/install.actual"
 mv -f "$BUILD_TMP/$INSTALL_NAME" "$DIST_ROOT/$INSTALL_NAME"
 
 if command -v sha256sum >/dev/null 2>&1; then
-    (cd "$DIST_ROOT" && sha256sum "$INSTALL_NAME") > "$BUILD_TMP/SHA256SUMS"
+    (cd "$DIST_ROOT" && sha256sum "$INSTALL_NAME") > "$BUILD_TMP/SHA256SUMS.txt"
 else
-    (cd "$DIST_ROOT" && shasum -a 256 "$INSTALL_NAME") > "$BUILD_TMP/SHA256SUMS"
+    (cd "$DIST_ROOT" && shasum -a 256 "$INSTALL_NAME") > "$BUILD_TMP/SHA256SUMS.txt"
 fi
-mv -f "$BUILD_TMP/SHA256SUMS" "$DIST_ROOT/SHA256SUMS"
+mv -f "$BUILD_TMP/SHA256SUMS.txt" "$DIST_ROOT/SHA256SUMS.txt"
 
 printf 'Built release %s\n' "$VERSION"
 printf '  %s\n' "$DIST_ROOT/$INSTALL_NAME"
-printf '  %s\n' "$DIST_ROOT/SHA256SUMS"
+printf '  %s\n' "$DIST_ROOT/SHA256SUMS.txt"
