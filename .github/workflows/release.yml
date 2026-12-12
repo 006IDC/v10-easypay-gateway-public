@@ -70,9 +70,24 @@ jobs:
         run: |
           gh release view "$RELEASE_REF" >/dev/null 2>&1 || \
             gh release create "$RELEASE_REF" --verify-tag --generate-notes --draft
-          test "$(gh release view "$RELEASE_REF" --json isDraft --jq .isDraft)" = "true" || {
-            echo "::error::Release $RELEASE_REF is already published and immutable."
-            exit 1
-          }
+          draft=$(gh release view "$RELEASE_REF" --json isDraft --jq .isDraft)
+          if [[ "$draft" == false ]]; then
+            # Publishing a tested draft can itself trigger the tag workflow.
+            installer=(dist/easy_pay_gateway_*.zip)
+            test "${#installer[@]}" -eq 1
+            published="$RUNNER_TEMP/published.zip"
+            gh release download "$RELEASE_REF" --pattern "${installer[0]##*/}" --output "$published"
+            python3 - "${installer[0]}" "$published" <<'PYTHON'
+          import sys, zipfile
+          def payload(path):
+              with zipfile.ZipFile(path) as archive:
+                  return sorted((entry.filename, archive.read(entry)) for entry in archive.infolist() if not entry.is_dir())
+          if payload(sys.argv[1]) != payload(sys.argv[2]):
+              sys.exit("Published plugin files differ from the tagged build")
+          PYTHON
+            echo "Published installer verified. No changes made."
+            exit 0
+          fi
+          test "$draft" = true
           gh release upload "$RELEASE_REF" dist/* --clobber
           gh release edit "$RELEASE_REF" --draft=false
