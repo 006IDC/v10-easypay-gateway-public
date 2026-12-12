@@ -1,7 +1,7 @@
 {
-  "version": "v1.0.2",
-  "installer": "easy_pay_gateway_1.0.2.zip",
-  "sha256": "a24824af9175e7252d3c261ee31e215f0375b676e89bd5e2fbf7e12843b373f1",
+  "version": "v1.0.3",
+  "installer": "easy_pay_gateway_1.0.3.zip",
+  "sha256": "9c4b1e945f35835dc0e92496324911596b430fca31bef910ddf5028abddaa642",
   "prerelease": false,
   "runtime_members": 7,
   "install_directory": "public/plugins/gateway/easy_pay_gateway"
