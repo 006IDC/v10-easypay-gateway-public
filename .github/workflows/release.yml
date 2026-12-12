@@ -2,36 +2,35 @@ name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*']
   workflow_dispatch:
-    inputs:
-      ref:
-        description: Existing version tag to build and publish
-        required: true
-        type: string
 
 permissions:
-  contents: write
-  id-token: write
-  attestations: write
-  artifact-metadata: write
+  contents: read
 
 concurrency:
-  group: release-${{ inputs.ref || github.ref_name }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  verify:
+    if: startsWith(github.ref, 'refs/tags/v')
+    uses: ./.github/workflows/ci.yml
+
   publish:
+    needs: verify
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
     runs-on: ubuntu-latest
-    env:
-      RELEASE_REF: ${{ inputs.ref || github.ref_name }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Check out release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.RELEASE_REF }}
+          persist-credentials: false
 
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
@@ -39,10 +38,10 @@ jobs:
           php-version: '8.3'
           coverage: none
 
-      - name: Verify and build release assets
+      - name: Build and validate the tagged installer
         run: |
           sh scripts/build-release.sh
-          unzip -tq dist/easy_pay_gateway_*.zip
+          python3 .github/check_package.py
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
@@ -64,30 +63,26 @@ jobs:
         with:
           subject-path: |
             dist/easy_pay_gateway_*.zip
-            dist/SHA256SUMS
+            dist/SHA256SUMS.txt
+            dist/manifest.json
 
-      - name: Create draft and publish immutable GitHub release
+      - name: Publish or verify the immutable release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$RELEASE_REF" >/dev/null 2>&1 || \
-            gh release create "$RELEASE_REF" --verify-tag --generate-notes --draft
-          draft=$(gh release view "$RELEASE_REF" --json isDraft --jq .isDraft)
-          if [[ "$draft" == false ]]; then
-            # Publishing a tested draft can itself trigger the tag workflow.
-            installer=(dist/easy_pay_gateway_*.zip)
-            test "${#installer[@]}" -eq 1
-            published="$RUNNER_TEMP/published.zip"
-            gh release download "$RELEASE_REF" --pattern "${installer[0]##*/}" --output "$published"
-            python3 - "${installer[0]}" "$published" <<'PYTHON'
-          import sys, zipfile
-          def payload(path):
-              with zipfile.ZipFile(path) as archive:
-                  return sorted((entry.filename, archive.read(entry)) for entry in archive.infolist() if not entry.is_dir())
-          if payload(sys.argv[1]) != payload(sys.argv[2]):
-              sys.exit("Published plugin files differ from the tagged build")
-          PYTHON
-            echo "Published installer verified. No changes made."
-            exit 0
+          tag="$GITHUB_REF_NAME"
+          installer="$(jq -r .installer docs/RELEASE-ASSETS.json)"
+          preview="$(jq -r .prerelease docs/RELEASE-ASSETS.json)"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "$tag" --json isDraft,isPrerelease > "$RUNNER_TEMP/release.json"; then
+            if jq -e '.isDraft == false' "$RUNNER_TEMP/release.json"; then
+              test "$(jq -r .isPrerelease "$RUNNER_TEMP/release.json")" = "$preview"
+              gh release download "$tag" --pattern "$installer" --output "$RUNNER_TEMP/published.zip"
+              python3 .github/check_package.py "$RUNNER_TEMP/published.zip"
+              exit 0
+            fi
+          else
+            gh release create "$tag" --verify-tag --draft --prerelease="$preview" --notes-file "docs/RELEASE-${tag#v}.md"
           fi
-          test "$draft" = true
-          gh release upload "$RELEASE_REF" dist/* --clobber
-          gh release edit "$RELEASE_REF" --draft=false
+          gh release upload "$tag" dist/* docs/INSTALLATION.md docs/COMPATIBILITY.md --clobber
+          gh release edit "$tag" --draft=false --prerelease="$preview"
