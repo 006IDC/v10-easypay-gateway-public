@@ -128,7 +128,7 @@ foreach (['0', '-1.00', '1.001', '1e2', '', '12345678901234567.00'] as $invalid)
 
 $entry = file_get_contents(PLUGIN_DIR . '/EasyPayGateway.php');
 $service = file_get_contents(PLUGIN_DIR . '/service/EasyPayService.php');
-assertTrue(strpos($entry, "'version'     => '1.0.2'") !== false, '入口版本错误');
+assertTrue(strpos($entry, "'version'     => '1.0.3'") !== false, '入口版本错误');
 assertTrue(strpos($entry, 'public function upgrade()') !== false, '缺少幂等 upgrade');
 assertTrue(strpos($entry, "preg_match('/^[A-Za-z0-9_]*$/', \$prefix)") !== false, '数据库表前缀未限制为安全字符');
 assertTrue(strpos($service, "TRADE_SUCCESS") !== false, '缺少最终成功状态校验');
@@ -237,6 +237,10 @@ $requiredFormFields = [
     'pid', 'out_trade_no', 'notify_url', 'return_url', 'name', 'money', 'type', 'sign', 'sign_type',
 ];
 $formFields = redirectPaymentFormContract($form, $requiredFormFields);
+$emptyProduct = $paymentData;
+$emptyProduct['product'] = ['<br>'];
+$fallback = redirectPaymentFormContract((new TestEasyPayService($testConfig))->createPayment($emptyProduct), $requiredFormFields);
+assertTrue($fallback['name'] === '订单 ' . $paymentData['out_trade_no'], '清理后空商品名应回退到订单号');
 assertTrue(is_array($formFields), '支付表单必须是唯一的 POST/HTTPS redirect 表单，且参数均为非 disabled hidden input');
 assertTrue($formFields['pid'] === '1001', '商户号隐藏字段丢失');
 assertTrue($formFields['out_trade_no'] === '202608101234567890', '商户订单号隐藏字段丢失');
@@ -287,6 +291,34 @@ assertTrue(
 assertTrue(count($testService->coreCalls) === 1, '正确回调必须只调用一次核心入账');
 assertTrue($testService->coreCalls[0]['currency'] === 'CNY', '回调币种必须固定为 CNY');
 assertTrue(count($testService->paid) === 1, '正确回调未标记支付意图');
+
+// An already signed, in-flight payment is bound to its own intent, not the next checkout form.
+foreach (['submit_url' => '', 'payment_type' => 'retired'] as $field => $invalidValue) {
+    $changed = $testConfig;
+    $changed[$field] = $invalidValue;
+    $inFlight = new TestEasyPayService($changed);
+    assertTrue($inFlight->verifyReturn($notify), '已签名返回不得依赖新收银台参数');
+    assertTrue($inFlight->handleNotification($notify) && count($inFlight->coreCalls) === 1, '收银台配置变化不应误拦已付款通知');
+    $blocked = false;
+    try {
+        $inFlight->createPayment($paymentData);
+    } catch (RuntimeException $e) {
+        $blocked = true;
+    }
+    assertTrue($blocked, '无效的收银台参数仍须拦截新支付');
+}
+$tooLarge = $paymentData;
+$tooLarge['finance']['total'] = '100000000.00';
+$cap = new TestEasyPayService($testConfig);
+try {
+    $cap->createPayment($tooLarge);
+    assertTrue(false, '超出原生入账上限不得创建收款表单');
+} catch (RuntimeException $e) {
+    assertTrue($cap->intent === null, '超限不得创建支付意图');
+}
+$tooLarge['finance']['total'] = '99999999.99';
+$cap->createPayment($tooLarge);
+assertTrue($cap->intent['amount'] === '99999999.99', '原生最大有效金额应可支付');
 
 $duplicate = new TestEasyPayService($testConfig);
 $duplicate->transaction = [

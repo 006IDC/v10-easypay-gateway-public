@@ -16,7 +16,7 @@ class EasyPayGateway extends Plugin
         'title'       => '易支付聚合网关',
         'description' => '通用易支付 V1 页面跳转支付网关，支持聚合收银台和常见固定支付通道。',
         'author'      => 'Community',
-        'version'     => '1.0.2',
+        'version'     => '1.0.3',
         'help_url'    => 'https://pay.example.com/docs/easypay-v1',
         'author_url'  => 'https://example.com',
         'url'         => 'https://example.com',
