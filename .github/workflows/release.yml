@@ -41,7 +41,7 @@ jobs:
       - name: Build and validate the tagged installer
         run: |
           sh scripts/build-release.sh
-          python3 .github/check_package.py
+          python3 scripts/check_package.py
 
       - name: Generate SPDX SBOM
         uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
@@ -78,7 +78,7 @@ jobs:
             if jq -e '.isDraft == false' "$RUNNER_TEMP/release.json"; then
               test "$(jq -r .isPrerelease "$RUNNER_TEMP/release.json")" = "$preview"
               gh release download "$tag" --pattern "$installer" --output "$RUNNER_TEMP/published.zip"
-              python3 .github/check_package.py "$RUNNER_TEMP/published.zip"
+              python3 scripts/check_package.py "$RUNNER_TEMP/published.zip"
               exit 0
             fi
           else
