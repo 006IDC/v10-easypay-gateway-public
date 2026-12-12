@@ -33,6 +33,8 @@ jobs:
           coverage: none
       - name: Run contracts and redaction checks
         run: sh scripts/check.sh
+      - name: Preserve plugin state on upgrade
+        run: php tests/upgrade_state.php
 
   package:
     name: Reproducible package
