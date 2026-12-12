@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+
+/scripts/check_package.py linguist-language=Python linguist-detectable
