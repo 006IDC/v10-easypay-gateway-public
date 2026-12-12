@@ -52,6 +52,10 @@ def payload(path):
 dist = Path("dist")
 installer = dist / assets["installer"]
 check(installer.parent == dist and installer.suffix == ".zip", "Invalid installer name")
+if not assets["prerelease"]:
+    link = f"https://github.com/006IDC/v10-easypay-gateway-public/releases/download/{tag}/{installer.name}"
+    for doc in (Path("README.md"), docs / "INSTALLATION.md"):
+        check(link in doc.read_text(), f"Incorrect installer link in {doc}")
 files = payload(installer)
 if len(sys.argv) == 2:
     check(payload(sys.argv[1]) == files, "Published files differ from tagged build")
