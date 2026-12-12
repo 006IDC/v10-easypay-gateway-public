@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: ['**']
   workflow_call:
   pull_request:
 
@@ -42,6 +42,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - name: Scan source and history for secrets and private data
+        run: bash .github/privacy.sh source
+
       - name: Set up PHP
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
         with:
@@ -57,3 +61,5 @@ jobs:
           cmp "$RUNNER_TEMP/first.zip" dist/*.zip
       - name: Verify V10 release metadata and archive
         run: python3 scripts/check_package.py
+      - name: Scan verified packages for secrets and private data
+        run: bash .github/privacy.sh package

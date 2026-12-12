@@ -52,6 +52,9 @@ jobs:
           upload-artifact: false
           upload-release-assets: false
 
+      - name: Scan final assets before attestation and publication
+        run: bash .github/privacy.sh package
+
       - name: Attest install-package SBOM
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
