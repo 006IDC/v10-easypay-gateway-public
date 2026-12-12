@@ -25,15 +25,25 @@ class EasyPayService
     {
         $this->assertSystemCurrency();
         $merchant = $this->merchantConfig();
+        $submitUrl = $this->submitUrl($this->config['submit_url'] ?? '');
+        $paymentType = trim((string) ($this->config['payment_type'] ?? 'cashier'));
+        $callbackBaseUrl = trim((string) ($this->config['callback_base_url'] ?? ''));
+        if (!in_array($paymentType, $this->paymentTypes, true)) {
+            throw new \RuntimeException('支付方式配置无效');
+        }
         $outTradeNo = $this->outTradeNo($param['out_trade_no'] ?? '');
         $finance = isset($param['finance']) && is_array($param['finance']) ? $param['finance'] : [];
         $orderId = $this->positiveInteger($finance['id'] ?? 0, '本地订单不存在');
         $this->assertTemporaryOrderBelongsToFinance($outTradeNo, $finance);
         $amount = Money::normalize($finance['total'] ?? '');
-        $baseUrl = $this->callbackBaseUrl($merchant['callback_base_url']);
+        // V10 10.7.5 OrderTmpModel::orderPayHandle rejects larger payments.
+        if (strlen($amount) > strlen('99999999.99')) {
+            throw new \RuntimeException('订单超过原生网关单笔入账上限');
+        }
+        $baseUrl = $this->callbackBaseUrl($callbackBaseUrl);
 
         $this->assertCoreOrderLink($outTradeNo, $orderId);
-        $this->rememberIntent($outTradeNo, $orderId, $amount, $merchant['payment_type'], $merchant['merchant_id']);
+        $this->rememberIntent($outTradeNo, $orderId, $amount, $paymentType, $merchant['merchant_id']);
 
         $fields = [
             'pid'          => $merchant['merchant_id'],
@@ -43,13 +53,13 @@ class EasyPayService
             'name'         => $this->productName($param['product'] ?? [], $outTradeNo),
             'money'        => $amount,
         ];
-        if ($merchant['payment_type'] !== 'cashier') {
-            $fields['type'] = $merchant['payment_type'];
+        if ($paymentType !== 'cashier') {
+            $fields['type'] = $paymentType;
         }
         $fields['sign'] = EasyPaySigner::sign($fields, $merchant['merchant_key']);
         $fields['sign_type'] = 'MD5';
 
-        return $this->paymentForm($fields, $merchant['submit_url']);
+        return $this->paymentForm($fields, $submitUrl);
     }
 
     public function handleNotification(array $data)
@@ -127,24 +137,15 @@ class EasyPayService
     {
         $merchantId = trim((string) ($this->config['merchant_id'] ?? ''));
         $merchantKey = (string) ($this->config['merchant_key'] ?? '');
-        $submitUrl = $this->submitUrl($this->config['submit_url'] ?? '');
-        $paymentType = trim((string) ($this->config['payment_type'] ?? 'cashier'));
-        $callbackBaseUrl = trim((string) ($this->config['callback_base_url'] ?? ''));
         if (preg_match('/^[1-9]\d{0,18}$/', $merchantId) !== 1) {
             throw new \RuntimeException('商户 ID 配置无效');
         }
         if (strlen($merchantKey) < 8 || strlen($merchantKey) > 128) {
             throw new \RuntimeException('商户密钥配置无效');
         }
-        if (!in_array($paymentType, $this->paymentTypes, true)) {
-            throw new \RuntimeException('支付方式配置无效');
-        }
         return [
             'merchant_id'       => $merchantId,
             'merchant_key'      => $merchantKey,
-            'submit_url'        => $submitUrl,
-            'payment_type'      => $paymentType,
-            'callback_base_url' => $callbackBaseUrl,
         ];
     }
 
@@ -219,11 +220,7 @@ class EasyPayService
             ->where('out_trade_no', $outTradeNo)
             ->find();
         if ($existing) {
-            if ((int) $existing['order_id'] !== (int) $orderId
-                || !Money::equals((string) $existing['expected_amount'], $amount)
-                || (string) $existing['merchant_id'] !== (string) $merchantId
-                || (string) $existing['requested_type'] !== (string) $paymentType
-            ) {
+            if (!$this->matchesIntent($existing, $orderId, $amount, $paymentType, $merchantId)) {
                 throw new \RuntimeException('临时订单支付快照冲突');
             }
             return;
@@ -244,15 +241,18 @@ class EasyPayService
             $raced = Db::name('gateway_easy_pay_gateway_intent')
                 ->where('out_trade_no', $outTradeNo)
                 ->find();
-            if (!$raced
-                || (int) $raced['order_id'] !== (int) $orderId
-                || !Money::equals((string) $raced['expected_amount'], $amount)
-                || (string) $raced['merchant_id'] !== (string) $merchantId
-                || (string) $raced['requested_type'] !== (string) $paymentType
-            ) {
+            if (!$raced || !$this->matchesIntent($raced, $orderId, $amount, $paymentType, $merchantId)) {
                 throw $e;
             }
         }
+    }
+
+    private function matchesIntent(array $intent, $orderId, $amount, $paymentType, $merchantId)
+    {
+        return (int) $intent['order_id'] === (int) $orderId
+            && Money::equals((string) $intent['expected_amount'], $amount)
+            && (string) $intent['merchant_id'] === (string) $merchantId
+            && (string) $intent['requested_type'] === (string) $paymentType;
     }
 
     private function assertTemporaryOrderBelongsToFinance($outTradeNo, array $finance)
@@ -288,6 +288,7 @@ class EasyPayService
     {
         Db::name('gateway_easy_pay_gateway_intent')
             ->where('id', $intentId)
+            ->where('status', 'initiated')
             ->update([
                 'status'            => 'paid',
                 'platform_trade_no' => $notification['trade_no'],
@@ -394,10 +395,10 @@ class EasyPayService
                 }
             }
         }
+        $name = trim((string) preg_replace('/[\x00-\x1F\x7F]+/u', ' ', strip_tags($name)));
         if ($name === '') {
-            $name = '订单 ' . $outTradeNo;
+            return '订单 ' . $outTradeNo;
         }
-        $name = trim(preg_replace('/[\x00-\x1F\x7F]+/u', ' ', strip_tags($name)));
         if (function_exists('mb_strcut')) {
             return mb_strcut($name, 0, 127, 'UTF-8');
         }
